@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Pitchwell Lab - Piano pitch matching trainer</title>
 <meta name="theme-color" content="#0b0b16">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23ec4899' stroke-width='5' stroke-dasharray='55 20'/%3E%3C/svg%3E">
@@ -114,6 +114,7 @@ input[type=range]{width:100%;accent-color:#ff3d8b;height:28px}
 #pop b{font-size:44px;font-weight:800;letter-spacing:-.04em;line-height:1;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}#pop span{font-size:16px;font-weight:600;color:var(--mute)}
 #bPed{touch-action:none}
 #modal{position:fixed;inset:0;z-index:70;background:rgba(5,5,12,.82);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}#modal .card{max-width:540px;background:#14122a}#modal p{font-size:16px;line-height:1.55;margin-top:14px;color:#dcdaf0}
+html{touch-action:pan-x pan-y}select{font-size:16px}.cue{font-size:30px;font-weight:800;letter-spacing:-.03em;min-height:1.3em;margin-top:6px}
 :focus-visible{outline:2px solid #fff;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -129,6 +130,7 @@ input[type=range]{width:100%;accent-color:#ff3d8b;height:28px}
 <main>
   <section class="card wide" id="live">
     <div class="tag"><span class="dot" id="dot"></span>Live pitch</div>
+    <button class="mic" id="qs" style="width:100%;margin-top:18px;padding:16px;font-size:17px">Quick start: mic and first target</button>
     <div class="stats">
       <div><div class="n" id="vSyl">--</div><div class="l">Solfège</div></div>
       <div><div class="n" id="vNote">--</div><div class="l">Note</div></div>
@@ -145,11 +147,12 @@ input[type=range]{width:100%;accent-color:#ff3d8b;height:28px}
   <section class="card off" id="tcard">
     <div class="tag"><span class="dot"></span>Match target</div>
     <div class="big"><span class="s" id="tSyl">--</span><span class="k" id="tNote"></span></div>
+    <div class="cue" id="cue"></div>
     <div class="segs" id="segs"><span></span><span></span><span></span><span></span><span></span><span></span></div>
     <p class="sub" id="tSub">Switch to match mode to get a target. Hold the pitch to fill the bar.</p>
     <div class="row">
       <button class="btn pri" id="bPlay">Play target</button>
-      <button class="btn" id="bNew">New target</button>
+      <button class="btn" id="bNew">New target</button><button class="btn" id="bGuide">Guide tone: off</button>
     </div>
     <div class="chips"><span class="chip g" id="cStreak">Streak 0</span><span class="chip" id="cMatch">Matched 0</span><span class="chip p" id="cBest">Best 0</span></div>
   </section>
@@ -219,7 +222,7 @@ input[type=range]{width:100%;accent-color:#ff3d8b;height:28px}
 const $=s=>document.querySelector(s);
 const NOTE=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const SYL=['Do','Di','Re','Ri','Mi','Fa','Fi','Sol','Si','La','Li','Ti'];
-const S={mode:'free',labels:'both',acc:'sharp',system:'fixed',tonic:0,scale:'none',color:'on',size:'m',range:'mid',only:'any',hold:1.2,next:'play',tone:'pure',vol:.6,sens:'med',tol:25,oct:'any',reveal:'on',phones:'off',a4:440,ex:'single',goal:20,start:48,octs:2,follow:'on',latch:false,names:'solfege',echo:'off',count:'off',tick:'on',bpm:80,thr:.012,drone:'off',dev:'',my:null,preset:''};
+const S={mode:'free',labels:'both',acc:'sharp',system:'fixed',tonic:0,scale:'none',color:'on',size:'m',range:'mid',only:'any',hold:.6,next:'play',tone:'pure',vol:.6,sens:'med',tol:40,oct:'any',reveal:'on',phones:'off',a4:440,ex:'single',goal:20,start:48,octs:2,follow:'on',latch:false,names:'solfege',echo:'off',count:'off',tick:'on',bpm:80,thr:.012,drone:'off',dev:'',my:null,preset:''};
 const PRE={beginner:{tol:40,hold:.6,oct:'any',reveal:'on',labels:'both',color:'on',scale:'major',only:'scale',range:'mid',ex:'single',next:'play',mode:'match'},inter:{tol:25,hold:1.2,oct:'any',reveal:'on',labels:'solfege',color:'on',scale:'none',only:'any',range:'mid',ex:'melody',next:'play',mode:'match'},adv:{tol:10,hold:2,oct:'exact',reveal:'off',labels:'none',color:'off',scale:'none',only:'any',range:'mid',ex:'melody',next:'silent',mode:'match'}};
 const SAR=['Sa','re','Re','ga','Ga','Ma','Ma#','Pa','dha','Dha','ni','Ni'];
 const NOTEF=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'],SYLF=['Do','Ra','Re','Me','Mi','Fa','Se','Sol','Le','La','Te','Ti'],SCALES={none:null,major:[0,2,4,5,7,9,11],minor:[0,2,3,5,7,8,10]},RNG={low:[48,60],mid:[55,72],high:[65,83],full:[36,95]};
@@ -284,7 +287,12 @@ addEventListener('keyup',e=>{const o=kmap[e.key.toLowerCase()];if(o!==undefined&
 
 /* ---------- audio ---------- */
 let ctx,voices={},quiet=0,ped=false,held=new Set();
-function ac(){if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();if(ctx.state==='suspended')ctx.resume();return ctx}
+function ac(){if(!ctx){try{navigator.audioSession.type='playback'}catch(e){}
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    try{const u=new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=');u.loop=true;u.play().catch(()=>{})}catch(e){}}
+  if(ctx.state!=='running')ctx.resume();return ctx}
+document.addEventListener('pointerdown',()=>{if(ctx&&ctx.state!=='running')ctx.resume()},true);
+['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault()));
 function press(m,auto){if(!KEYS[m])return;
   if(voices[m])return;const c=ac(),t=c.currentTime,g=c.createGain(),oscs=[];
   let out=g;
@@ -308,8 +316,8 @@ let an,buf,stream,on=false,d,cm,WL,lvl=0;
 async function toggleMic(){
   if(on){stream.getTracks().forEach(t=>t.stop());on=false;try{WL&&WL.release()}catch(e){}$('#mic').textContent='Start mic';$('#mic').classList.remove('on');$('#dot').classList.remove('live');return}
   try{
-    const c=ac();stream=await navigator.mediaDevices.getUserMedia({audio:{...(S.dev?{deviceId:{exact:S.dev}}:{}),echoCancellation:S.echo==='on',noiseSuppression:false,autoGainControl:false}});
-    an=c.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;c.createMediaStreamSource(stream).connect(an);
+    const c=ac();try{navigator.audioSession.type='play-and-record'}catch(e){}stream=await navigator.mediaDevices.getUserMedia({audio:{...(S.dev?{deviceId:{exact:S.dev}}:{}),echoCancellation:S.echo==='on',noiseSuppression:false,autoGainControl:false}});
+    c.resume();an=c.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;c.createMediaStreamSource(stream).connect(an);
     buf=new Float32Array(2048);d=new Float32Array(1025);cm=new Float32Array(1025);
     on=true;try{WL=await navigator.wakeLock?.request('screen')}catch(e){}
     navigator.mediaDevices.enumerateDevices().then(l=>{const e=$('#dev');e.innerHTML='<option value="">Default</option>'+l.filter(x=>x.kind==='audioinput').map(x=>`<option value="${x.deviceId}">${x.label||'Input'}</option>`).join('');e.value=S.dev||''});$('#mic').textContent='Stop mic';$('#mic').classList.add('on');$('#dot').classList.add('live');
@@ -320,7 +328,7 @@ function yin(sr){
   const W=1024,max=Math.min(1024,Math.floor(sr/65)),min=Math.floor(sr/1100);let run=0;cm[0]=1;
   for(let t=1;t<=max;t++){let s=0;for(let i=0;i<W;i++){const x=buf[i]-buf[i+t];s+=x*x}run+=s;cm[t]=s*t/run}
   let t=min;
-  while(t<max){if(cm[t]<.13){while(t+1<max&&cm[t+1]<cm[t])t++;
+  while(t<max){if(cm[t]<.18){while(t+1<max&&cm[t+1]<cm[t])t++;
     const a=cm[t-1],b=cm[t],c=cm[t+1],den=a+c-2*b,sh=den?(a-c)/(2*den):0;return sr/(t+sh)}t++}
   return null;
 }
@@ -358,7 +366,7 @@ function showTarget(){
     S.reveal==='on'?'Sing this note and hold it steady. Tap any piano key to set your own target.':'Listen to the tone, then sing it back.';
   if(show&&KEYS[mr])KEYS[mr].classList.add('tgt');
   if(act&&S.follow==='on'&&KEYS[mr]&&(mr<S.start||mr>=S.start+12*S.octs)){S.start=36+Math.floor((mr-36)/12)*12;fit()}
-  $('#cStreak').textContent='Streak '+T.streak;$('#cMatch').textContent='Matched '+T.matched;$('#cBest').textContent='Best '+T.best;
+  guideSync();$('#cStreak').textContent='Streak '+T.streak;$('#cMatch').textContent='Matched '+T.matched;$('#cBest').textContent='Best '+T.best;
 }
 $('#bPlay').onclick=()=>{if(S.mode!=='match'){document.querySelector('[data-k=mode] [data-v=match]').click()}playTarget()};
 $('#bNew').onclick=()=>{if(S.mode!=='match')document.querySelector('[data-k=mode] [data-v=match]').click();newTarget(false,true)};
@@ -369,7 +377,7 @@ const cv=$('#cv'),g2=cv.getContext('2d');
 function frame(){
   const now=performance.now()/1000,dt=Math.min(.1,now-last);last=now;
   let f=null;lvl=0;
-  if(on){an.getFloatTimeDomainData(buf);let r=0;for(let i=0;i<buf.length;i++)r+=buf[i]*buf[i];r=Math.sqrt(r/buf.length);lvl=r;if(CAL)CAL.push(r);
+  if(on){an.getFloatTimeDomainData(buf);let r=0;for(let i=0;i<buf.length;i++)r+=buf[i]*buf[i];r=Math.sqrt(r/buf.length);lvl=r;if(CAL)CAL.push(r);if(r<1e-5)sil++;else sil=0;deaf=sil>150;
     const mute=S.phones==='off'&&(Object.keys(voices).length||now<quiet||drone);
     if(!mute&&r>(S.sens==='auto'?S.thr:({low:.03,med:.012,high:.005})[S.sens]))f=yin(ctx.sampleRate);}
   if(f&&f>60&&f<1200){miss=0;recent.push(69+12*Math.log2(f/S.a4));if(recent.length>5)recent.shift();
@@ -400,7 +408,7 @@ function ui(dt){
       if(now-T.t0<4){T.tot+=dt;if(inTol)T.good+=dt;T.hold=T.good/4}
       else if(!T.done){T.done=1;if(T.good/T.tot>.6)won();else{T.streak=0;showTarget()}adv()}
     }else if(T.lock){if(!inTol)T.lock=false}
-    else{if(inTol)T.hold+=dt/S.hold;else T.hold-=dt/.7;T.hold=Math.max(0,Math.min(1,T.hold));
+    else{if(inTol)T.hold+=dt/S.hold;else T.hold-=dt/1.6;T.hold=Math.max(0,Math.min(1,T.hold));
       if(T.hold>=1){T.hold=0;T.lock=true;if(T.i+1<T.seq.length){T.i++;T.m=T.seq[T.i];chime(1);showTarget()}else{won();adv()}}}
     if(ERR.length>=60){const a=ERR.reduce((x,y)=>x+y,0)/ERR.length;$('#pTip').textContent=Math.abs(a)<8?'Your pitch is centred on the target. Nice.':`You tend to sing ${Math.round(Math.abs(a))} cents ${a<0?'flat':'sharp'}. Aim slightly ${a<0?'higher':'lower'}.`}
   }
@@ -410,11 +418,14 @@ function ui(dt){
   // text
   let a,b='';
   if(!on)a='Microphone is off. Start the mic, then sing or hum a steady note.';
+  else if(deaf)a='The mic is giving silence. FaceTime, a call or another app may be using it. End the call or close that app, then stop and start the mic.';
   else if(cur==null)a=match?'Listening. Sing the target note.':'Listening. Sing or hum a steady note.';
   else if(match){a=flash>0?'Matched. Next target is on the way.':inTol?'On pitch. Hold it steady.':octWrong?'Right note, wrong octave. Sing an octave '+(diffRaw>0?'lower':'higher')+'.':cents<0?'Too low by '+Math.round(-cents)+' cents. Raise your pitch.':'Too high by '+Math.round(cents)+' cents. Lower your pitch.';}
   else{const n=Math.round(cur);a=Math.abs(cents)<=S.tol?`You are singing ${syl(n)} (${nname(n)}), in tune.`:`${syl(n)} (${nname(n)}), ${cents<0?'flat':'sharp'} by ${Math.round(Math.abs(cents))} cents.`}
   $('#desc').textContent=a;
-  $('#sub').textContent=(on&&vib())||(on&&S.phones==='off'?'The mic pauses while piano tones play so it does not hear the speaker.':'Use headphones for the best results, or turn on headphones mode in settings.');
+  $('#cue').textContent=!match?'':!on?'Start the mic':cur==null?'Sing the note':octWrong?(diffRaw>0?'Go an octave lower':'Go an octave higher'):inTol?'Hold it':cents<0?'Go higher':'Go lower';
+  $('#cue').style.color=inTol?'var(--ok)':'#ff8fbd';$('#qs').classList.toggle('hid',on&&S.mode==='match');
+  $('#sub').textContent=(ctx&&ctx.state!=='running'&&'Audio is paused by the phone. A call or another app may have it. Tap a piano key to resume.')||(on&&vib())||(on&&S.phones==='off'?'The mic pauses while piano tones play so it does not hear the speaker.':'Use headphones for the best results, or turn on headphones mode in settings.');
 }
 function draw(now){
   const dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w)return;
@@ -468,6 +479,10 @@ function fit(){const W=$('#wrap'),r=document.documentElement.style,cw=W.clientWi
   S.start=Math.max(36,Math.min(96-12*S.octs,S.start));const w=Math.max(34,Math.floor((cw-20)/(7*S.octs)));
   r.setProperty('--w',w+'px');r.setProperty('--kh',Math.min(({s:190,m:250,l:330})[S.size],Math.round(innerHeight*.62))+'px');W.scrollLeft=(S.start-36)/12*7*w;
   $('#oLbl').textContent=nname(S.start)+' to '+nname(S.start+12*S.octs-1);$('#oN').textContent=S.octs+(S.octs>1?' octaves':' octave');$('#bLatch').textContent='Latch: '+(S.latch?'on':'off');save()}
+let sil=0,deaf=false,guide=false,gm=null;
+function guideSync(){if(gm!=null){release(gm,true);gm=null}if(guide&&S.mode==='match'&&T.m!=null&&KEYS[Math.round(T.m)]){gm=Math.round(T.m);press(gm,1)}}
+$('#bGuide').onclick=()=>{guide=!guide;$('#bGuide').textContent='Guide tone: '+(guide?'on (use headphones)':'off');if(guide){S.phones='on';sync()}guideSync()};
+$('#qs').onclick=async()=>{if(!on)await toggleMic();if(!on)return;Object.assign(S,PRE.beginner);S.preset='beginner';sync();relabel();T.m=null;modeChange();newTarget(false)};
 let CAL=null,CH=null,met=null,rec=null,recUrl=null;
 function pop(m){const p=$('#pop');p.children[0].textContent=syl(m);p.children[1].textContent=nname(m)+'   '+Math.round(freq(m))+' Hz';p.classList.add('on');clearTimeout(pop.t);pop.t=setTimeout(()=>p.classList.remove('on'),1400)}
 function click(t,hi){const c=ac(),o=c.createOscillator(),g=c.createGain();o.frequency.value=hi?1500:1000;g.gain.setValueAtTime(.25*S.vol,t);g.gain.exponentialRampToValueAtTime(.001,t+.05);o.connect(g).connect(c.destination);o.start(t);o.stop(t+.06)}
